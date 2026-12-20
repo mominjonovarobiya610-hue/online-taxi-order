@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="uz" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TezTaksi — Online taksi buyurtma berish va tasdiqlash</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- TOP NAVIGATION -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#booking" class="brand" id="brandHome">
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 17H3a1 1 0 0 1-1-1v-4l2.2-5A2 2 0 0 1 6 5.8h12a2 2 0 0 1 1.8 1.2L22 12v4a1 1 0 0 1-1 1h-2"/>
+            <circle cx="7" cy="17" r="2.2"/>
+            <circle cx="17" cy="17" r="2.2"/>
+            <path d="M9 5.8V3.5h6v2.3"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">TezTaksi</div>
+          <div class="brand-sub">Online taksi buyurtma va tasdiqlash</div>
+        </div>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Asosiy bo‘limlar">
+        <button type="button" class="nav-btn active" data-tab="booking">Buyurtma berish</button>
+        <button type="button" class="nav-btn" data-tab="orders">Tarix <span class="nav-count" id="navOrderCount">0</span></button>
+        <button type="button" class="nav-btn" data-tab="analytics">Statistika</button>
+        <button type="button" class="nav-btn" data-tab="tariffs">Tariflar va Avtopark</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="btnTheme" title="Kunduzgi / Tungi rejim" aria-label="Mavzuni almashtirish">🌙</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnExportCsv">CSV eksport</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- HERO SECTION -->
+    <section class="hero-card">
+      <div class="hero-left">
+        <div class="hero-badges">
+          <span class="pill pill-live"><span class="pulse-dot"></span> 10 ta mashina liniyada</span>
+          <span class="pill" id="demandPill">Odatiy talab · ×1.0</span>
+        </div>
+        <h1>Taksini soniyalarda buyurtma qiling — narx va marshrutni oldindan ko‘ring</h1>
+        <p>Interaktiv xaritada haqiqiy yo‘l masofasini hisoblang, SMS-tasdiqlash orqali buyurtmani rasmiylashtiring va haydovchi harakatini jonli kuzating.</p>
+      </div>
+      <div class="hero-stats" aria-label="Umumiy ko‘rsatkichlar">
+        <div class="stat-tile">
+          <span>Jami buyurtmalar</span>
+          <strong id="kpiTotal">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span>Tasdiqlangan</span>
+          <strong class="accent" id="kpiConfirmed">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span>Umumiy masofa</span>
+          <strong id="kpiTotalKm">0 km</strong>
+        </div>
+        <div class="stat-tile">
+          <span>Tejalgan mablag‘</span>
+          <strong class="success" id="kpiSaved">0 so‘m</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOAST & SIMULATED SMS NOTIFICATION -->
+    <div id="toastBox" class="toast hidden" role="status" aria-live="polite"></div>
+    <div id="smsPopup" class="sms-popup hidden" role="alert">
+      <div class="sms-head">
+        <span>💬 SMS xabar · TezTaksi</span>
+        <button type="button" id="btnCloseSms" aria-label="Yopish">×</button>
+      </div>
+      <div class="sms-body" id="smsBodyText">Tasdiqlash kodingiz: <strong>0000</strong></div>
+      <button type="button" class="sms-autofill" id="btnAutofillSms">Kodni avtomatik kiritish</button>
+    </div>
+
+    <!-- ================= TAB 1: BOOKING FORM + MAP + CONFIRMATION ================= -->
+    <section id="tab-booking" class="tab-panel active">
+      <!-- Stepper -->
+      <div class="stepper" aria-label="Buyurtma bosqichlari">
+        <div class="step active" id="step1">
+          <span class="step-num">1</span>
+          <div><strong>Buyurtma formasi</strong><small>Manzil, tarif va to‘lov</small></div>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" id="step2">
+          <span class="step-num">2</span>
+          <div><strong>Tasdiqlash va SMS kod</strong><small>Tekshirish va rozilik</small></div>
+        </div>
+        <div class="step-line"></div>
+        <div class="step" id="step3">
+          <span class="step-num">3</span>
+          <div><strong>Elektron chek va kuzatuv</strong><small>QR-kod, chat va jonli xarita</small></div>
+        </div>
+      </div>
+
+      <div class="booking-grid">
+        <!-- LEFT: FORM -->
+        <div class="card form-card">
+          <div class="card-head">
+            <div>
+              <h2>Taksi buyurtma formasi</h2>
+              <p class="muted">Maydonlarni to‘ldiring yoki tezkor namuna tugmasini bosing</p>
+            </div>
+            <div class="head-btns">
+              <button type="button" class="btn btn-outline btn-sm" id="btnDemoFill" title="Namuna ma’lumotlar bilan to‘ldirish">⚡ Demo to‘ldirish</button>
+              <button type="button" class="btn btn-soft btn-sm" id="btnGeo">📍 Joylashuvim</button>
+            </div>
+          </div>
+
+          <form id="orderForm" novalidate>
+            <!-- Customer Details -->
+            <div class="form-row">
+              <div class="field">
+                <label for="customerName">Mijoz ismi *</label>
+                <input type="text" id="customerName" placeholder="Masalan: Mo‘minjonova Robiya" autocomplete="name" required>
+                <span class="field-error" id="errName"></span>
+              </div>
+              <div class="field">
+                <label for="customerPhone">Telefon raqami *</label>
+                <input type="tel" id="customerPhone" placeholder="+998 90 123 45 67" autocomplete="tel" required>
+                <span class="field-error" id="errPhone"></span>
+              </div>
+            </div>
+
+            <!-- Saved places bar -->
+            <div class="saved-bar" id="savedPlacesBar"></div>
+
+            <!-- Route Card -->
+            <div class="route-box">
+              <div class="field">
+                <label for="pickupAddress"><span class="pin-dot pin-a">A</span> Qayerdan (Olib ketish manzili) *</label>
+                <div class="input-with-btn">
+                  <input type="text" id="pickupAddress" list="locationList" placeholder="Manzilni yozing yoki xaritadan tanlang" required>
+                  <button type="button" class="mini-pin-btn picking" id="btnPickMapA">Xaritadan</button>
+                </div>
+                <span class="field-error" id="errPickup"></span>
+              </div>
+
+              <!-- Optional intermediate stop -->
+              <div class="field hidden" id="stopFieldWrap">
+                <label for="stopAddress"><span class="pin-dot pin-s">+</span> Oraliq manzil (ixtiyoriy)</label>
+                <div class="input-with-btn">
+                  <input type="text" id="stopAddress" list="locationList" placeholder="Yo‘l-yo‘lakay to‘xtash manzili">
+                  <button type="button" class="mini-pin-btn" id="btnPickMapStop">Xaritadan</button>
+                  <button type="button" class="mini-pin-btn danger-mini" id="btnRemoveStop" title="Oraliq manzilni o‘chirish">✕</button>
+                </div>
+              </div>
+
+              <button type="button" class="swap-btn" id="btnSwap" title="A va B manzillarni almashtirish" aria-label="Manzillarni almashtirish">⇅</button>
+
+              <div class="field mb-0">
+                <label for="dropoffAddress"><span class="pin-dot pin-b">B</span> Qayerga (Borish manzili) *</label>
+                <div class="input-with-btn">
+                  <input type="text" id="dropoffAddress" list="locationList" placeholder="Borish manzilini kiriting" required>
+                  <button type="button" class="mini-pin-btn" id="btnPickMapB">Xaritadan</button>
+                </div>
+                <span class="field-error" id="errDropoff"></span>
+              </div>
+
+              <div class="route-tools">
+                <button type="button" class="link-btn" id="btnAddStop">+ Oraliq manzil qo‘shish</button>
+                <span class="muted" id="routeSourceTag"></span>
+              </div>
+
+              <datalist id="locationList"></datalist>
+              <div class="quick-chips" id="quickChips"></div>
+            </div>
+
+            <!-- Tariffs -->
+            <div class="field">
+              <label>Tarifni tanlang *</label>
+              <div class="tariff-selector" id="tariffSelector"></div>
+            </div>
+
+            <!-- Time & Passengers -->
+            <div class="form-row">
+              <div class="field">
+                <label for="scheduleMode">Chaqirish vaqti</label>
+                <select id="scheduleMode">
+                  <option value="now">Hozir (eng yaqin mashina)</option>
+                  <option value="later">Oldindan bron qilish</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="passengersCount">Yo‘lovchilar soni</label>
+                <select id="passengersCount">
+                  <option value="1">1 nafar</option>
+                  <option value="2">2 nafar</option>
+                  <option value="3">3 nafar</option>
+                  <option value="4">4 nafar</option>
+                  <option value="5">5 nafar (Miniven)</option>
+                  <option value="6">6 nafar (Miniven)</option>
+                </select>
+                <span class="field-error" id="errPassengers"></span>
+              </div>
+            </div>
+
+            <div class="field hidden" id="scheduleDateTimeWrap">
+              <label for="scheduleTime">Bron sanasi va vaqti *</label>
+              <input type="datetime-local" id="scheduleTime">
+              <span class="field-error" id="errSchedule"></span>
+            </div>
+
+            <!-- Extras -->
+            <div class="field">
+              <label>Qo‘shimcha qulayliklar</label>
+              <div class="extras-grid" id="extrasGrid">
+                <label class="extra-chip">
+                  <input type="checkbox" value="ac" data-price="2000" data-label="Konditsioner">
+                  <span>❄️ Konditsioner <small>+2 000</small></span>
+                </label>
+                <label class="extra-chip">
+                  <input type="checkbox" value="child" data-price="3000" data-label="Bolalar o‘rindig‘i">
+                  <span>🧒 Bolalar o‘rindig‘i <small>+3 000</small></span>
+                </label>
+                <label class="extra-chip">
+                  <input type="checkbox" value="luggage" data-price="4000" data-label="Katta yukxona">
+                  <span>🧳 Katta yukxona <small>+4 000</small></span>
+                </label>
+                <label class="extra-chip">
+                  <input type="checkbox" value="pet" data-price="5000" data-label="Uy hayvoni bilan">
+                  <span>🐾 Uy hayvoni <small>+5 000</small></span>
+                </label>
+                <label class="extra-chip">
+                  <input type="checkbox" value="silent" data-price="0" data-label="Sokin safar">
+                  <span>🔇 Sokin safar <small>Bepul</small></span>
+                </label>
+                <label class="extra-chip">
+                  <input type="checkbox" value="change" data-price="0" data-label="100 000 dan qaytim">
+                  <span>💵 Qaytim kerak <small>Bepul</small></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Payment & Promo -->
+            <div class="form-row">
+              <div class="field">
+                <label>To‘lov usuli</label>
+                <div class="payment-pills" id="paymentPills">
+                  <button type="button" class="pay-pill active" data-pay="naqd">💵 Naqd</button>
+                  <button type="button" class="pay-pill" data-pay="karta">💳 Karta</button>
+                  <button type="button" class="pay-pill" data-pay="onlayn">📱 Click/Payme</button>
+                </div>
+                <div class="card-mini-note hidden" id="cardNote">
+                  Bog‘langan karta: <strong>UZCARD •••• 4819</strong>
+                </div>
+              </div>
+              <div class="field">
+                <label for="promoInput">Promo-kod</label>
+                <div class="input-with-btn">
+                  <input type="text" id="promoInput" placeholder="Masalan: TALABA15">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnApplyPromo">Qo‘llash</button>
+                </div>
+                <div class="promo-hints">
+                  <button type="button" class="promo-tag" data-code="TAXI10">TAXI10 (-10%)</button>
+                  <button type="button" class="promo-tag" data-code="TALABA15">TALABA15 (-15%)</button>
+                  <button type="button" class="promo-tag" data-code="SALOM5000">SALOM5000</button>
+                </div>
+                <span class="promo-msg" id="promoMsg"></span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="orderComment">Haydovchiga izoh</label>
+              <textarea id="orderComment" rows="2" placeholder="Masalan: Asosiy kirish eshigi oldida kutaman, qo‘ng‘iroq qiling"></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline" id="btnResetForm">Tozalash</button>
+              <button type="submit" class="btn btn-primary btn-lg" id="btnReviewOrder">
+                Tasdiqlash bosqichiga o‘tish →
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- RIGHT: MAP + ESTIMATE + CONFIRMED RECEIPT -->
+        <aside class="side-column">
+          <!-- Interactive Map -->
+          <div class="card map-card">
+            <div class="card-head compact">
+              <div>
+                <h3>Interaktiv marshrut xaritasi</h3>
+                <p class="muted">Xaritaga bosing — haqiqiy yo‘l masofasi avtomatik hisoblanadi</p>
+              </div>
+              <span class="map-mode-badge" id="mapModeBadge">Tanlash: Nuqta A</span>
+            </div>
+            <div id="mapContainer" class="map-box" aria-label="Interaktiv shahar xaritasi"></div>
+            <div id="mapFallback" class="map-fallback hidden"></div>
+          </div>
+
+          <!-- Live Price Breakdown -->
+          <div class="card estimate-card" id="estimateCard">
+            <div class="card-head compact">
+              <div>
+                <h3>Safar hisob-kitobi</h3>
+                <p class="muted" id="estSubtitle">Manzillar kiritilishi bilan narx hisoblanadi</p>
+              </div>
+              <span class="eta-pill" id="estEtaPill">~4 daqiqa</span>
+            </div>
+
+            <div id="estimateEmpty" class="empty-state">
+              <p>Olib ketish (A) va borish (B) manzillarini tanlang yoki «Demo to‘ldirish» tugmasini bosing — tizim barcha tariflar narxini darhol ko‘rsatadi.</p>
+            </div>
+
+            <div id="estimateDetails" class="hidden">
+              <div class="metrics-strip">
+                <div><span>Masofa</span><strong id="estDist">—</strong></div>
+                <div><span>Yo‘l vaqti</span><strong id="estTime">—</strong></div>
+                <div><span>Jami to‘lov</span><strong class="price-highlight" id="estTotal">—</strong></div>
+              </div>
+              <div class="price-breakdown" id="priceBreakdown"></div>
+              <div class="driver-mini" id="driverPreview"></div>
+            </div>
+          </div>
+
+          <!-- STEP 3: CONFIRMED RECEIPT & LIVE TRACKER -->
+          <div class="card receipt-card hidden" id="receiptCard">
+            <div class="receipt-top-banner">
+              <div>
+                <span class="badge badge-tasdiqlangan" id="rcStatusBadge">Tasdiqlangan</span>
+                <h3 id="rcTitle">Buyurtma tasdiqlandi!</h3>
+              </div>
+              <span class="code-pill" id="rcOrderCode">ORD-2026-0000</span>
+            </div>
+
+            <div class="confirm-banner">
+              <div>
+                <small>Tasdiqlash kodi</small>
+                <strong id="rcConfirmCode">CF-000000</strong>
+                <div class="muted" id="rcEtaLive">Haydovchi ~4 daqiqada yetib keladi</div>
+              </div>
+              <canvas id="rcQrCanvas" width="84" height="84" title="Elektron chek QR kodi"></canvas>
+            </div>
+
+            <!-- 5-stage live progress -->
+            <div class="trip-tracker" id="tripTracker">
+              <div class="track-step done" data-stage="tasdiqlangan"><span>1</span><small>Tasdiq</small></div>
+              <div class="track-step" data-stage="yolda"><span>2</span><small>Yo‘lda</small></div>
+              <div class="track-step" data-stage="yetib_keldi"><span>3</span><small>Keldi</small></div>
+              <div class="track-step" data-stage="safarda"><span>4</span><small>Safarda</small></div>
+              <div class="track-step" data-stage="yakunlangan"><span>5</span><small>Tugadi</small></div>
+            </div>
+
+            <div class="receipt-rows" id="rcDetails"></div>
+
+            <!-- Mini Chat with Driver -->
+            <div class="chat-box hidden" id="driverChatBox">
+              <div class="chat-head">
+                <strong id="chatDriverTitle">💬 Haydovchi bilan chat</strong>
+                <button type="button" class="link-btn" id="btnToggleChatClose">Yashirish</button>
+              </div>
+              <div class="chat-messages" id="chatMessages"></div>
+              <div class="chat-quick">
+                <button type="button" class="chat-qbtn" data-msg="5 daqiqada chiqaman">5 daqiqada chiqaman</button>
+                <button type="button" class="chat-qbtn" data-msg="Asosiy eshik oldidaman">Asosiy eshik oldidaman</button>
+                <button type="button" class="chat-qbtn" data-msg="Yukim bor, yukxonani ochib turing">Yukim bor</button>
+              </div>
+              <div class="chat-input-row">
+                <input type="text" id="chatInput" placeholder="Haydovchiga xabar yozing...">
+                <button type="button" class="btn btn-primary btn-sm" id="btnSendChat">Yuborish</button>
+              </div>
+            </div>
+
+            <!-- Rating Box (shown when finished) -->
+            <div class="rating-box hidden" id="ratingBox">
+              <div class="rating-title">Safaringiz qanday o‘tdi? Baholang:</div>
+              <div class="stars" id="starContainer">
+                <button type="button" data-star="1">★</button>
+                <button type="button" data-star="2">★</button>
+                <button type="button" data-star="3">★</button>
+                <button type="button" data-star="4">★</button>
+                <button type="button" data-star="5">★</button>
+              </div>
+              <div class="rating-tags" id="ratingTags"></div>
+              <p class="muted" id="ratingFeedback"></p>
+            </div>
+
+            <div class="receipt-actions" id="rcActions"></div>
+            <div class="timeline" id="rcTimeline"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: ORDERS HISTORY ================= -->
+    <section id="tab-orders" class="tab-panel">
+      <div class="card">
+        <div class="card-head wrap">
+          <div>
+            <h2>Buyurtmalar tarixi</h2>
+            <p class="muted">Qidiruv, filtrlash, chekni qayta ochish va 1 bosishda qayta buyurtma berish</p>
+          </div>
+          <div class="filters">
+            <input type="search" id="orderSearch" placeholder="Kod, ism, telefon yoki manzil...">
+            <select id="statusFilter">
+              <option value="">Barcha holatlar</option>
+              <option value="tasdiqlangan">Tasdiqlangan</option>
+              <option value="yolda">Haydovchi yo‘lda</option>
+              <option value="yetib_keldi">Manzilga yetib keldi</option>
+              <option value="safarda">Safar davom etmoqda</option>
+              <option value="yakunlangan">Yakunlangan</option>
+              <option value="bekor_qilingan">Bekor qilingan</option>
+            </select>
+            <select id="tariffFilter">
+              <option value="">Barcha tariflar</option>
+              <option value="start">Start</option>
+              <option value="ekonom">Ekonom</option>
+              <option value="komfort">Komfort</option>
+              <option value="biznes">Biznes</option>
+              <option value="miniven">Miniven</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="btnExportJson">JSON eksport</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Buyurtma / Kod</th>
+                <th>Mijoz</th>
+                <th>Yo‘nalish</th>
+                <th>Tarif va Haydovchi</th>
+                <th>Narx</th>
+                <th>Holat</th>
+                <th>Amallar</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: ANALYTICS ================= -->
+    <section id="tab-analytics" class="tab-panel">
+      <div class="analytics-grid">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Tariflar bo‘yicha buyurtmalar ulushi</h2>
+              <p class="muted">Mijozlar eng ko‘p tanlayotgan tariflar statistikasi</p>
+            </div>
+          </div>
+          <div id="chartTariffBars" class="bar-chart"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>To‘lov turlari taqsimoti</h2>
+              <p class="muted">Naqd, karta va onlayn to‘lovlar nisbati</p>
+            </div>
+          </div>
+          <div id="chartPaymentBars" class="bar-chart"></div>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-head">
+          <div>
+            <h2>Foydalanuvchi tahlili</h2>
+            <p class="muted">Tizimdagi barcha buyurtmalar bo‘yicha jamlangan ko‘rsatkichlar</p>
+          </div>
+        </div>
+        <div class="summary-cards" id="analyticsSummary"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: TARIFFS & FLEET ================= -->
+    <section id="tab-tariffs" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Tariflar taqqoslamasi</h2>
+            <p class="muted">5 ta tarif bo‘yicha narx, avtomobil toifasi va o‘rindiqlar sig‘imi</p>
+          </div>
+        </div>
+        <div class="tariffs-detail-grid" id="tariffsDetailGrid"></div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-head wrap">
+          <div>
+            <h2>Liniyadagi faol haydovchilar</h2>
+            <p class="muted">Barcha haydovchilar tekshirilgan va real vaqt rejimida xizmatda</p>
+          </div>
+          <div class="filters">
+            <select id="fleetTariffFilter">
+              <option value="">Barcha tariflar</option>
+              <option value="start">Start</option>
+              <option value="ekonom">Ekonom</option>
+              <option value="komfort">Komfort</option>
+              <option value="biznes">Biznes</option>
+              <option value="miniven">Miniven</option>
+            </select>
+          </div>
+        </div>
+        <div class="fleet-grid" id="fleetGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= STEP 2: CONFIRMATION & SMS VERIFICATION MODAL ================= -->
+  <div class="modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div>
+          <span class="badge badge-kutilmoqda">2-bosqich · Buyurtmani tasdiqlash</span>
+          <h2 id="modalTitle">Ma’lumotlarni tekshiring va tasdiqlang</h2>
+        </div>
+        <button type="button" class="close-btn" id="btnCloseModal" aria-label="Yopish">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-summary-grid" id="modalSummary"></div>
+        <div class="modal-driver-card" id="modalDriverCard"></div>
+
+        <!-- Simulated SMS Verification Code -->
+        <div class="otp-box">
+          <div class="otp-head">
+            <div>
+              <strong>SMS tasdiqlash kodi</strong>
+              <p class="muted" id="otpSentHint">Telefoningizga 4 xonali kod yuborildi</p>
+            </div>
+            <button type="button" class="link-btn" id="btnResendOtp">Qayta yuborish</button>
+          </div>
+          <div class="otp-row">
+            <input type="text" id="otpInput" maxlength="4" inputmode="numeric" placeholder="4 xonali kodni kiriting">
+            <span class="otp-status" id="otpStatus"></span>
+          </div>
+        </div>
+
+        <label class="consent-check">
+          <input type="checkbox" id="confirmConsent" checked>
+          <span>Yo‘nalish, tarif va yakuniy narx ma’lumotlari to‘g‘riligini tasdiqlayman.</span>
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnEditOrder">← Tahrirlash</button>
+        <button type="button" class="btn btn-success btn-lg" id="btnFinalConfirm">✓ Buyurtmani tasdiqlash</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span><strong>Mo‘minjonova Robiya</strong> · 302-guruh · Andijon davlat universiteti</span>
+      <span>TezTaksi — Online taksi buyurtma berish sahifasi (forma + tasdiqlash)</span>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="js/data.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/receipt.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
